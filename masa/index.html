@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Masa Nöbetçisi</title>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;font:14px system-ui,Segoe UI,sans-serif;background:#0f1419;color:#e6e6e6}
-header{padding:10px 16px;background:#1a222c;display:flex;justify-content:space-between;align-items:center}
+header{padding:10px 16px;background:#1a222c;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}
 h1{font-size:17px;margin:0}main{display:grid;grid-template-columns:minmax(300px,1fr) 340px;gap:12px;padding:12px}
 @media(max-width:800px){main{grid-template-columns:1fr}}
 video{width:100%;background:#000;border-radius:8px;max-height:70vh}
@@ -15,11 +15,11 @@ label{display:block;margin:8px 0 2px;font-size:12px;color:#9fb0c0}
 input,select{width:100%;padding:6px;border-radius:5px;border:1px solid #33414f;background:#0f1419;color:#fff}
 button{padding:8px 12px;border:0;border-radius:6px;background:#2b7de9;color:#fff;cursor:pointer;margin:4px 4px 0 0}
 button.red{background:#d33}button.gray{background:#44515e}
-#log{height:150px;overflow:auto;font:12px monospace;background:#0f1419;padding:6px;border-radius:5px}
+#log{height:170px;overflow:auto;font:12px monospace;background:#0f1419;padding:6px;border-radius:5px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#555;margin:0 4px 0 10px}.on{background:#2ecc71}.rec{background:#e74c3c}
 small{color:#8a9aa8}
 </style></head><body>
-<header><h1>🛡️ Masa Nöbetçisi</h1><div><span class="dot" id="dCam"></span>Kamera<span class="dot" id="dRec"></span>Kayıt<span class="dot" id="dLive"></span>Canlı</div></header>
+<header><h1>🛡️ Masa Nöbetçisi</h1><div id="status"><small id="sched"></small><span class="dot" id="dCam"></span>Kamera<span class="dot" id="dRec"></span>Kayıt<span class="dot" id="dLive"></span>Canlı</div></header>
 
 <main id="hostUI">
 <div>
@@ -27,7 +27,7 @@ small{color:#8a9aa8}
  <div class="card">
   <button id="bStart">▶ Başlat</button><button id="bStop" class="red">■ Durdur</button>
   <button id="bFolder" class="gray">📁 Kayıt klasörü seç</button>
-  <div><small id="folderInfo">Klasör seçilmedi (kayıt yalnız e-postaya gider)</small></div>
+  <div><small id="folderInfo">Klasör seçilmedi (kayıtlar yalnız e-postaya gider)</small></div>
  </div>
  <div class="card"><b>İnternetten canlı izleme linki</b><br><small>Bu linki evde telefon veya bilgisayar tarayıcısında aç. Linkin sonundaki kod gizlidir, paylaşma.</small>
   <input id="link" readonly onclick="this.select()"></div>
@@ -35,12 +35,13 @@ small{color:#8a9aa8}
 <div>
  <div class="card"><b>Ayarlar</b>
   <label>Kamera</label><select id="cam"></select>
-  <label>Hareket hassasiyeti (%) — küçük = hassas</label><input id="sens" type="number" value="2" step="0.5">
-  <label>Bildirimler arası bekleme (sn)</label><input id="cool" type="number" value="60">
-  <label>Hareket klibi süresi (sn)</label><input id="clip" type="number" value="20">
-  <label>Sürekli kayıt parça süresi (dk, 0 = kapalı)</label><input id="seg" type="number" value="5">
-  <label>Masada kalma uyarısı (dk, 0 = kapalı) — o kadar süre kamerada görünürsen hoparlörden "masadan kalk" der</label><input id="mola" type="number" value="5">
-  <label>Gmail adresi (hareket olunca fotoğraf + klip gelir)</label><input id="em" type="email" placeholder="ornek@gmail.com">
+  <label>Zamanlama (saatler arasında kendiliğinden açılır/kapanır)</label><select id="sch"><option value="on">Açık</option><option value="off">Kapalı</option></select>
+  <label>Başlangıç saati</label><input id="bas" type="time" value="18:00">
+  <label>Bitiş saati</label><input id="bit" type="time" value="07:00">
+  <label>Masada kalma uyarısı (dk, 0 = kapalı)</label><input id="mola" type="number" value="5">
+  <label>Kişi gittikten sonra kayıt kaç sn daha sürsün</label><input id="tail" type="number" value="15">
+  <label>E-posta arası bekleme (sn)</label><input id="cool" type="number" value="120">
+  <label>Gmail adresi</label><input id="em" type="email" placeholder="ornek@gmail.com">
   <button id="bSave">Kaydet</button><button id="bTest" class="gray">Test e-postası</button>
  </div>
  <div class="card"><b>Günlük</b><div id="log"></div></div>
@@ -53,10 +54,12 @@ small{color:#8a9aa8}
 
 <script>
 const $=id=>document.getElementById(id), log=m=>{$('log').innerHTML=`[${new Date().toLocaleTimeString('tr')}] ${m}<br>`+$('log').innerHTML};
-const F=['mola','em','sens','cool','clip','seg'];
+const F=['em','sch','bas','bit','mola','tail','cool'];
 let S=JSON.parse(localStorage.getItem('mn')||'{}'); if(!S.pid)S.pid='mn-'+crypto.randomUUID().replace(/-/g,'');
 F.forEach(k=>{if(S[k]!==undefined)$(k).value=S[k]});
-$('bSave').onclick=()=>{F.forEach(k=>S[k]=$(k).value);localStorage.setItem('mn',JSON.stringify(S));log('Ayarlar kaydedildi')};
+const save=()=>{F.forEach(k=>S[k]=$(k).value);localStorage.setItem('mn',JSON.stringify(S))};
+$('bSave').onclick=()=>{save();log('Ayarlar kaydedildi');showSched()};
+function showSched(){$('sched').textContent=$('sch').value==='on'?`Zamanlı: ${$('bas').value}–${$('bit').value}`:'Zamanlama kapalı'}
 
 // ---------- İZLEYİCİ MODU (evde, internetten) ----------
 if(location.hash.startsWith('#izle=')){
@@ -65,74 +68,83 @@ if(location.hash.startsWith('#izle=')){
  p.on('open',()=>{const call=p.call(id,c.captureStream());
   call.on('stream',s=>{$('rv').srcObject=s;$('rvInfo').textContent='Canlı yayın';});
   call.on('close',()=>$('rvInfo').textContent='Yayın kapandı');
-  setTimeout(()=>{if(!$('rv').srcObject)$('rvInfo').textContent='İş yerindeki program çalışmıyor veya ağ engelliyor.'},15000)});
+  setTimeout(()=>{if(!$('rv').srcObject)$('rvInfo').textContent='İş yerindeki program çalışmıyor (zamanlama dışında olabilir) veya ağ engelliyor.'},15000)});
  p.on('error',e=>$('rvInfo').textContent='Hata: '+e.type);
 } else {
 
 // ---------- ANA MOD ----------
-let stream,timer,prev,lastNote=0,clipRec=null,segRec=null,dirH=null,wake=null,peer,running=false;
-$('link').value=location.href.split('#')[0]+'#izle='+S.pid;
+let stream,tickW,model=null,busy=false,running=false,bySched=false,peer,wake,dirH=null,rec=null,recStart=0,lastSeen=0,lastMail=0,since=0;
+$('link').value=location.href.split('#')[0]+'#izle='+S.pid; showSched();
 async function listCams(){try{const t=await navigator.mediaDevices.getUserMedia({video:true});t.getTracks().forEach(x=>x.stop())}catch(e){log('Kamera izni: '+e.name+' '+e.message)}
  const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='videoinput');
  $('cam').innerHTML=d.map(x=>`<option value="${x.deviceId}">${x.label||'Kamera'}</option>`).join('');
- const lg=d.find(x=>/logitech|c9\d\d|brio/i.test(x.label)); if(lg)$('cam').value=lg.deviceId; if(S.cam)$('cam').value=S.cam}
-listCams();
+ const lg=d.find(x=>/logitech|c9\d\d|brio/i.test(x.label)); if(lg)$('cam').value=lg.deviceId; if(S.cam&&[...$('cam').options].some(o=>o.value===S.cam))$('cam').value=S.cam}
 
-// E-posta (FormSubmit.co): ilk kullanımda adrese gelen onay postasındaki "Activate" düğmesine tıkla
-async function mail(title,text,blob,file){if(!S.em)return;try{const f=new FormData();
- f.append('_subject','Masa Nöbetçisi: '+title);f.append('_captcha','false');f.append('_template','box');
- f.append('zaman',new Date().toLocaleString('tr'));f.append('mesaj',text||title);f.append('canli_izle',$('link').value);
- if(blob)f.append('ek',blob,file||'dosya');
- const r=await fetch('https://formsubmit.co/ajax/'+encodeURIComponent(S.em),{method:'POST',body:f,headers:{Accept:'application/json'}});
- const j=await r.json().catch(()=>({}));log('E-posta: '+(j.message||r.status))}catch(e){log('E-posta hata: '+e.message)}}
+// E-posta (FormSubmit.co): ilk kullanımda Gmail'e gelen onay postasındaki "Activate" düğmesine bir kez bas
+async function mail(title,text,blob,file){
+ if(!S.em)return log('E-posta adresi yazılı değil');
+ const send=async withFile=>{const f=new FormData();f.append('_subject','Masa Nöbetçisi: '+title);f.append('_captcha','false');f.append('_template','table');
+  f.append('zaman',new Date().toLocaleString('tr'));f.append('mesaj',text||title);f.append('canli_izle',$('link').value);
+  if(withFile&&blob)f.append('attachment',blob,file||'dosya');
+  const r=await fetch('https://formsubmit.co/ajax/'+encodeURIComponent(S.em),{method:'POST',body:f,headers:{Accept:'application/json'}});
+  const j=await r.json().catch(()=>({}));return{r,j}};
+ try{let o=await send(true);
+  if((!o.r.ok||o.j.success==='false'||o.j.success===false)&&blob){log('Ekli gönderilemedi ('+(o.j.message||o.r.status)+'), eksiz deneniyor');o=await send(false)}
+  const t=JSON.stringify(o.j).slice(0,160);
+  log('E-posta: '+(o.j.message||o.r.status)+(/activ/i.test(t)?' → Gmail’e gelen onay postasındaki Activate düğmesine bas (Spam/Tanıtımlar’a da bak)':'')+' | '+t)}
+ catch(e){log('E-posta hata: '+e.message)}}
 async function saveFile(name,blob){if(!dirH)return;try{const h=await dirH.getFileHandle(name,{create:true}),w=await h.createWritable();await w.write(blob);await w.close()}catch(e){log('Dosya hata: '+e.message)}}
 const stamp=()=>new Date().toISOString().replace(/[:T]/g,'-').slice(0,19);
-
 $('bFolder').onclick=async()=>{try{dirH=await showDirectoryPicker({mode:'readwrite'});$('folderInfo').textContent='Klasör: '+dirH.name;log('Klasör seçildi')}catch(e){}};
 
-function recordBlob(sec,cb){const r=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm',videoBitsPerSecond:800000}),ch=[];
- r.ondataavailable=e=>ch.push(e.data);r.onstop=()=>cb(new Blob(ch,{type:'video/webm'}));r.start(1000);setTimeout(()=>r.state!=='inactive'&&r.stop(),sec*1000);return r}
-
-function onMotion(snap){const now=Date.now(); if(now-lastNote<S.cool*1000||clipRec)return; lastNote=now;
- log('⚠ Hareket algılandı');$('dRec').className='dot rec';
- snap.toBlob(b=>{mail('masada hareket algılandı','Masada hareket algılandı.',b,`hareket-${stamp()}.jpg`);saveFile(`hareket-${stamp()}.jpg`,b)},'image/jpeg',.8);
- clipRec=recordBlob(+S.clip||20,blob=>{clipRec=null;$('dRec').className='dot on';const n=`klip-${stamp()}.webm`;saveFile(n,blob);
-  if(blob.size<4.5e6)mail('hareket klibi','Hareket klibi ekte.',blob,n);else log('Klip e-postaya sığmadı, klasöre kaydedildi')})}
-
-function startSeg(){if(!(+S.seg>0)||!dirH||!running)return;
- segRec=recordBlob(S.seg*60,blob=>{saveFile(`kayit-${stamp()}.webm`,blob);startSeg()})}
-
-// ---- Masada kalma uyarısı: coco-ssd ile "kişi var mı" bakılır ----
-let model=null,busy=false,since=0,lastSeen=0;
+// Ses: "masadan kalk"
 function say(t){try{const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';u.rate=.95;u.volume=1;const v=speechSynthesis.getVoices().find(x=>/^tr/i.test(x.lang));if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}
  try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.frequency.value=880;g.gain.value=.3;o.connect(g).connect(a.destination);o.start();setTimeout(()=>{o.stop();a.close()},700)}catch(e){}}
-async function presence(){if(!model||busy||!(+S.mola>0))return;busy=true;try{
- const p=await model.detect($('v')),person=p.some(x=>x.class==='person'&&x.score>.5),now=Date.now();
- if(person){lastSeen=now;if(!since)since=now;if(now-since>=S.mola*60000){log('🪑 '+S.mola+' dk masadasın, uyarı verildi');say('Masadan kalk. Biraz hareket et.');since=now}}
- else if(now-lastSeen>30000)since=0}catch(e){}busy=false}
-function detect(){detect.n=(detect.n||0)+1;if(detect.n%4===0)presence();const v=$('v'),c=detect.c||(detect.c=document.createElement('canvas'));c.width=64;c.height=48;const x=c.getContext('2d',{willReadFrequently:true});
- x.drawImage(v,0,0,64,48);const d=x.getImageData(0,0,64,48).data,g=[];for(let i=0;i<d.length;i+=4)g.push((d[i]+d[i+1]+d[i+2])/3);
- if(prev){let n=0;for(let i=0;i<g.length;i++)if(Math.abs(g[i]-prev[i])>25)n++; if(n/g.length*100>S.sens){const big=document.createElement('canvas');big.width=v.videoWidth;big.height=v.videoHeight;big.getContext('2d').drawImage(v,0,0);onMotion(big)}}
- prev=g}
+document.addEventListener('click',()=>{try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}},{once:true});
 
-$('bStart').onclick=async()=>{$('bSave').click();S.cam=$('cam').value;localStorage.setItem('mn',JSON.stringify(S));
- const id=$('cam').value,tries=[{deviceId:{exact:id},width:1280,height:720},{deviceId:{exact:id}},{deviceId:id},true];
+// Kayıt: yalnız kişi görünürken
+function beginRec(){const v=$('v'),c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+ const now=Date.now(),sendIt=now-lastMail>=(+S.cool||120)*1000;if(sendIt)lastMail=now;
+ c.toBlob(b=>{const n=`kisi-${stamp()}.jpg`;saveFile(n,b);if(sendIt)mail('masada biri var','Kamerada biri algılandı.',b,n)},'image/jpeg',.8);
+ const r=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm',videoBitsPerSecond:800000}),ch=[];
+ r.ondataavailable=e=>e.data.size&&ch.push(e.data);
+ r.onstop=()=>{const blob=new Blob(ch,{type:'video/webm'}),n=`kayit-${stamp()}.webm`;saveFile(n,blob);
+  if(sendIt){if(blob.size<4.5e6)mail('kayıt klibi','Kayıt ekte.',blob,n);else log('Klip e-postaya sığmadı (5 MB), klasöre kaydedildi')}};
+ r.start(1000);rec=r;recStart=now;$('dRec').className='dot rec';log('● Kişi algılandı, kayıt başladı')}
+function endRec(){if(rec&&rec.state!=='inactive')rec.stop();rec=null;$('dRec').className=running?'dot on':'dot';log('■ Kayıt bitti')}
+
+// Kişi algılama (coco-ssd)
+async function look(){if(!model||busy||!running)return;busy=true;try{
+ const v=$('v');if(v.readyState<2){busy=false;return}
+ const p=await model.detect(v),person=p.some(x=>x.class==='person'&&x.score>.5),now=Date.now();
+ if(person){lastSeen=now;if(!rec)beginRec();else if(now-recStart>180000)endRec();
+  if(+S.mola>0){if(!since)since=now;if(now-since>=S.mola*60000){log('🪑 '+S.mola+' dk masadasın, uyarı verildi');say('Masadan kalk. Biraz hareket et.');since=now}}}
+ else{if(rec&&now-lastSeen>(+S.tail||15)*1000)endRec();if(now-lastSeen>30000)since=0}
+ }catch(e){}busy=false}
+
+async function start(auto){
+ if(running)return;save();S.cam=$('cam').value;localStorage.setItem('mn',JSON.stringify(S));
+ const id=$('cam').value,tries=[{deviceId:{exact:id},width:1280,height:720},{deviceId:{exact:id}},{deviceId:id},true];stream=null;
  for(const v of tries){if(v.deviceId&&!id)continue;try{stream=await navigator.mediaDevices.getUserMedia({video:v,audio:false});break}catch(e){log('Kamera denemesi: '+e.name+' '+e.message)}}
- if(!stream)return log('Kamera açılamadı. NotAllowedError = izin verilmedi (adres çubuğundaki kamera simgesinden izin ver); NotReadableError = kamerayı başka program kullanıyor (Teams/Zoom/Kamera uygulamasını kapat); NotFoundError = kamera görünmüyor.');
- $('v').srcObject=stream;running=true;$('dCam').className='dot on';$('dRec').className='dot on';
- try{wake=await navigator.wakeLock.request('screen');log('Uyku engellendi (Wake Lock)');wake.onrelease=()=>log('Wake Lock bırakıldı')}catch(e){log('Wake Lock yok: '+e.message)}
- // ekran kilitliyken/sekme arka plandayken yavaşlamasın: Worker zamanlayıcı + sessiz ses
- try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(1),500)'])));w.onmessage=detect;timer=w;
-  const ac=new AudioContext(),o=ac.createOscillator(),gn=ac.createGain();gn.gain.value=0.0001;o.connect(gn).connect(ac.destination);o.start();window._ac=ac}catch(e){timer=setInterval(detect,500)}
- startSeg();
- if(+S.mola>0&&!model){try{log('Kişi algılama modeli yükleniyor…');model=await cocoSsd.load({base:'lite_mobilenet_v2'});log('Masada kalma uyarısı hazır ('+S.mola+' dk)')}catch(e){log('Model yüklenemedi: '+e.message+' (uyarı çalışmaz)')}}
- say('');
+ if(!stream)return log('Kamera açılamadı. NotAllowedError = izin verilmedi (adres çubuğundaki kamera simgesinden izin ver); NotReadableError = kamerayı başka program kullanıyor; NotFoundError = kamera görünmüyor.');
+ const v=$('v');v.srcObject=stream;try{await v.play()}catch(e){}
+ running=true;bySched=!!auto;$('dCam').className='dot on';$('dRec').className='dot on';lastSeen=0;since=0;
+ try{wake=await navigator.wakeLock.request('screen');log('Uyku engellendi (Wake Lock)')}catch(e){log('Wake Lock yok: '+e.message)}
+ if(!model){log('Kişi algılama modeli yükleniyor…');try{model=await cocoSsd.load({base:'lite_mobilenet_v2'});log('Model hazır: kişi görünürse kayıt alınır')}catch(e){log('Model yüklenemedi: '+e.message+' (kayıt ve uyarı çalışmaz)')}}
+ try{tickW=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(1),1500)'])));tickW.onmessage=look;
+  const ac=new AudioContext(),o=ac.createOscillator(),gn=ac.createGain();gn.gain.value=0.0001;o.connect(gn).connect(ac.destination);o.start();window._ac=ac}catch(e){tickW={terminate:()=>clearInterval(tickW._i),_i:setInterval(look,1500)}}
  peer=new Peer(S.pid);peer.on('open',()=>{$('dLive').className='dot on';log('Canlı yayın hazır')});
- peer.on('call',c=>{c.answer(stream);log('Uzaktan izleyen bağlandı')});
- peer.on('error',e=>log('Peer: '+e.type));
- log('Başladı')};
-$('bStop').onclick=()=>{running=false;timer&&(timer.terminate?timer.terminate():clearInterval(timer));window._ac&&window._ac.close();segRec&&segRec.state!=='inactive'&&segRec.stop();stream&&stream.getTracks().forEach(t=>t.stop());peer&&peer.destroy();wake&&wake.release();['dCam','dRec','dLive'].forEach(i=>$(i).className='dot');log('Durduruldu')};
-$('bTest').onclick=()=>{$('bSave').click();mail('test','Test e-postası ✅');log('Test gönderildi')};
-document.addEventListener('visibilitychange',async()=>{if(running&&document.visibilityState==='visible'){try{wake=await navigator.wakeLock.request('screen')}catch{}}});
+ peer.on('call',c=>{c.answer(stream);log('Uzaktan izleyen bağlandı')});peer.on('error',e=>log('Peer: '+e.type));
+ log(auto?'Zamanlama: otomatik başladı':'Başladı')}
+function stop(){running=false;endRec();tickW&&tickW.terminate&&tickW.terminate();window._ac&&window._ac.close();stream&&stream.getTracks().forEach(t=>t.stop());peer&&peer.destroy();wake&&wake.release();['dCam','dRec','dLive'].forEach(i=>$(i).className='dot');log('Durduruldu')}
+$('bStart').onclick=()=>start(false);$('bStop').onclick=()=>stop();
+$('bTest').onclick=()=>{save();mail('test','Test e-postası ✅')};
+
+// Zamanlama
+function inWin(){const[a1,a2]=($('bas').value||'18:00').split(':').map(Number),[b1,b2]=($('bit').value||'07:00').split(':').map(Number),d=new Date(),n=d.getHours()*60+d.getMinutes(),a=a1*60+a2,b=b1*60+b2;return a<=b?(n>=a&&n<b):(n>=a||n<b)}
+function sched(){if($('sch').value!=='on')return;if(inWin()&&!running)start(true);else if(!inWin()&&running&&bySched)stop()}
+setInterval(sched,20000);
+listCams().then(sched);
+document.addEventListener('visibilitychange',async()=>{if(running&&document.visibilityState==='visible'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}});
 }
 </script></body></html>
