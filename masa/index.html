@@ -75,7 +75,8 @@ if(location.hash.startsWith('#izle=')){
 // ---------- ANA MOD ----------
 let stream,tickW,model=null,busy=false,running=false,bySched=false,peer,wake,dirH=null,rec=null,recStart=0,lastSeen=0,lastMail=0,since=0;
 $('link').value=location.href.split('#')[0]+'#izle='+S.pid; showSched();
-async function listCams(){try{const t=await navigator.mediaDevices.getUserMedia({video:true});t.getTracks().forEach(x=>x.stop())}catch(e){log('Kamera izni: '+e.name+' '+e.message)}
+async function listCams(){
+ // Sayfa açılırken kamerayı AÇMA (ışık yanmasın). İzin daha önce verildiyse isimler zaten görünür.
  const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='videoinput');
  $('cam').innerHTML=d.map(x=>`<option value="${x.deviceId}">${x.label||'Kamera'}</option>`).join('');
  const lg=d.find(x=>/logitech|c9\d\d|brio/i.test(x.label)); if(lg)$('cam').value=lg.deviceId; if(S.cam&&[...$('cam').options].some(o=>o.value===S.cam))$('cam').value=S.cam}
